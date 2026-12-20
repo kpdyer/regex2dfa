@@ -1,12 +1,9 @@
-"""
-Thompson's construction - builds an NFA from postfix regex tokens.
-"""
+"""Thompson's construction of an NFA from postfix regex tokens."""
 
-from typing import List
 from dataclasses import dataclass
 
-from .parser import Token, TokenType
 from .nfa import NFA
+from .parser import RegexError, Token, TokenType
 
 
 @dataclass
@@ -16,88 +13,66 @@ class NFAFragment:
     accept: int
 
 
-def build_nfa(postfix: List[Token]) -> NFA:
-    """
-    Build an NFA from postfix tokens using Thompson's construction.
-    
-    Each regex operator creates a small NFA fragment, and these
-    fragments are combined according to the postfix expression.
-    """
+def build_nfa(postfix: list[Token]) -> NFA:
+    """Build an NFA from postfix tokens, rejecting malformed expressions."""
     nfa = NFA()
-    stack: List[NFAFragment] = []
-    
+    stack: list[NFAFragment] = []
+
     for token in postfix:
         if token.type == TokenType.LITERAL:
-            # Create states for literal match
             start = nfa.new_state()
             accept = nfa.new_state()
-            
-            # Add transitions for each character in the set
             for char in token.chars:
                 nfa.add_transition(start, char, accept)
-            
             stack.append(NFAFragment(start, accept))
-        
-        elif token.type == TokenType.CONCAT:
-            # Concatenation: connect two fragments
+
+        elif token.type == TokenType.EPSILON:
+            state = nfa.new_state()
+            stack.append(NFAFragment(state, state))
+
+        elif token.type in (TokenType.CONCAT, TokenType.ALTERNATION):
             if len(stack) < 2:
-                continue
-            frag2 = stack.pop()
-            frag1 = stack.pop()
-            
-            # Connect frag1's accept to frag2's start via epsilon
-            nfa.add_epsilon(frag1.accept, frag2.start)
-            
-            stack.append(NFAFragment(frag1.start, frag2.accept))
-        
-        elif token.type == TokenType.ALTERNATION:
-            # Alternation: create new start/accept with epsilon branches
-            if len(stack) < 2:
-                continue
-            frag2 = stack.pop()
-            frag1 = stack.pop()
-            
-            start = nfa.new_state()
-            accept = nfa.new_state()
-            
-            # Epsilon from new start to both fragment starts
-            nfa.add_epsilon(start, frag1.start)
-            nfa.add_epsilon(start, frag2.start)
-            
-            # Epsilon from both fragment accepts to new accept
-            nfa.add_epsilon(frag1.accept, accept)
-            nfa.add_epsilon(frag2.accept, accept)
-            
-            stack.append(NFAFragment(start, accept))
-        
-        elif token.type in {TokenType.STAR, TokenType.PLUS, TokenType.QUESTION}:
+                raise RegexError(f"Missing operand for {token.type.name}")
+            right = stack.pop()
+            left = stack.pop()
+
+            if token.type == TokenType.CONCAT:
+                nfa.add_epsilon(left.accept, right.start)
+                stack.append(NFAFragment(left.start, right.accept))
+            else:
+                start = nfa.new_state()
+                accept = nfa.new_state()
+                nfa.add_epsilon(start, left.start)
+                nfa.add_epsilon(start, right.start)
+                nfa.add_epsilon(left.accept, accept)
+                nfa.add_epsilon(right.accept, accept)
+                stack.append(NFAFragment(start, accept))
+
+        elif token.type in (TokenType.STAR, TokenType.PLUS, TokenType.QUESTION):
             if not stack:
-                continue
+                raise RegexError(f"Missing operand for {token.type.name}")
             frag = stack.pop()
-            
             start = nfa.new_state()
             accept = nfa.new_state()
-            
             nfa.add_epsilon(start, frag.start)
             nfa.add_epsilon(frag.accept, accept)
 
-            # Star and optional can skip; star and plus can loop.
+            # Star and optional can skip. Star and plus can loop.
             if token.type != TokenType.PLUS:
                 nfa.add_epsilon(start, accept)
             if token.type != TokenType.QUESTION:
                 nfa.add_epsilon(frag.accept, frag.start)
-            
             stack.append(NFAFragment(start, accept))
-    
-    # The final fragment is the complete NFA
+
+        else:
+            raise RegexError(f"Unexpected postfix token {token.type.name}")
+
+    if len(stack) > 1:
+        raise RegexError("Missing operator in postfix expression")
     if stack:
-        final = stack.pop()
-        nfa.start = final.start
-        nfa.accept = final.accept
+        nfa.start = stack[0].start
+        nfa.accept = stack[0].accept
     else:
-        # Empty regex: create accepting start state
-        start = nfa.new_state()
-        nfa.start = start
-        nfa.accept = start
-    
+        # Empty regex: create an accepting start state.
+        nfa.start = nfa.accept = nfa.new_state()
     return nfa
