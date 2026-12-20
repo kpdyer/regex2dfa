@@ -31,7 +31,8 @@ final states appear on separate lines. State 0 is the start state. Input and
 output labels are identical integer character values (`97` is `a`). Byte-range
 characters use labels 0–255; other literal characters use their Unicode code
 points, without UTF-8 encoding. An empty pattern returns `"0"` (accepts only the
-empty string).
+empty string). A DFA that accepts no strings has one rejecting start state and
+produces empty text.
 
 ## Regex syntax
 
@@ -47,9 +48,13 @@ empty string).
 | `\n`, `\r`, `\t`, `\0`, `\xFF` | Control characters and hex byte values |
 | `\.`, `\*`, `\$`, etc. | Escaped literals |
 
-DFAs describe whole strings. Unescaped `^` and `$` outside character classes are
+DFAs describe whole strings. An empty group `()` matches the empty string, so
+`a|()` and `a?` are equivalent. Unescaped `^` and `$` outside character classes are
 ignored. Negated classes are limited to bytes 0–255. Use Python raw strings for
 regex escapes, for example `regex2dfa(r"\d+\.")`.
+
+Hex escapes require exactly two ASCII hex digits. A malformed hex escape,
+trailing backslash or missing alternative (as in `(a|)`) raises `RegexError`.
 
 This is a small regex dialect: counted repetition (`{m,n}`), lookarounds,
 backreferences and lazy quantifiers are unsupported. Escapes are not expanded
