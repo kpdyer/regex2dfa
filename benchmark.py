@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 Benchmark suite for regex2dfa.
 
@@ -19,18 +18,18 @@ import gc
 import json
 import sys
 import time
-from typing import Callable, Dict, List
+from collections.abc import Callable
 
 from regex2dfa import (
-    regex2dfa,
-    clear_cache,
-    parse_regex,
+    Regex2DFA,
     build_nfa,
-    nfa_to_dfa,
-    minimize_dfa,
+    clear_cache,
     format_att,
+    minimize_dfa,
+    nfa_to_dfa,
+    parse_regex,
+    regex2dfa,
 )
-
 
 # --------------------------------------------------------------------------- #
 # Timing helpers
@@ -91,7 +90,7 @@ def fmt_time(seconds: float) -> str:
 
 # Representative patterns spanning the supported feature set. Each exercises a
 # different mix of parser/NFA/DFA/minimizer work.
-FEATURE_PATTERNS: Dict[str, str] = {
+FEATURE_PATTERNS: dict[str, str] = {
     "literal_short": "abc",
     "literal_long": "the_quick_brown_fox_jumps",
     "alternation": "(cat|dog|bird|fish|snake)",
@@ -109,12 +108,12 @@ FEATURE_PATTERNS: Dict[str, str] = {
 }
 
 
-def scaling_patterns() -> Dict[str, Dict[str, str]]:
+def scaling_patterns() -> dict[str, dict[str, str]]:
     """
     Families of patterns that grow in size, for measuring how each algorithm
     scales. Returns {family: {size_label: regex}}.
     """
-    families: Dict[str, Dict[str, str]] = {}
+    families: dict[str, dict[str, str]] = {}
 
     # Long alternation of distinct literals: stresses NFA build + subset states.
     families["alternation_N"] = {
@@ -127,8 +126,13 @@ def scaling_patterns() -> Dict[str, Dict[str, str]]:
         str(n): "a" * n for n in (10, 50, 100, 250, 500)
     }
 
-    # Repeated group with alternation: (a|b|c){...} unrolled via concat of star
-    # blocks; stresses subset construction (state explosion pressure).
+    # Each state has one transition, but the alphabet grows with the pattern.
+    families["distinct_literals_N"] = {
+        str(n): "".join(chr(0x400 + i) for i in range(n))
+        for n in (16, 32, 64, 128, 256, 512)
+    }
+
+    # Repeated stars produce large epsilon closures.
     families["nested_star_N"] = {
         str(n): "(a|b)*" * n for n in (2, 4, 8, 16, 32)
     }
@@ -146,91 +150,70 @@ def scaling_patterns() -> Dict[str, Dict[str, str]]:
 # Benchmarks
 # --------------------------------------------------------------------------- #
 
-def bench_stages(patterns: Dict[str, str], repeats: int) -> List[dict]:
-    """Per-stage timing + automaton sizes for each pattern."""
+def measure_cold(regex: str, repeats: int) -> float:
+    """Measure a conversion with no cached result."""
+
+    def convert():
+        clear_cache()
+        return regex2dfa(regex)
+
+    return measure(convert, repeats)
+
+
+def conversion_stats(converter: Regex2DFA, repeats: int) -> dict:
+    """Collect timings and sizes common to both benchmark tables."""
+    return {
+        "end_to_end": measure_cold(converter.regex, repeats),
+        "nfa_states": len(converter.nfa.states),
+        "dfa_states": len(converter.dfa.states),
+        "min_states": len(converter.minimized_dfa.states),
+    }
+
+
+def bench_stages(patterns: dict[str, str], repeats: int) -> list[dict]:
+    """Measure each stage separately with its input prepared in advance."""
     rows = []
     for name, regex in patterns.items():
-        # Pre-build inputs for each stage (all stage fns are pure).
-        postfix = parse_regex(regex)
-        nfa = build_nfa(postfix)
-        dfa = nfa_to_dfa(nfa)
-        min_dfa = minimize_dfa(dfa)
-
-        t_parse = measure(lambda r=regex: parse_regex(r), repeats)
-        t_nfa = measure(lambda p=postfix: build_nfa(p), repeats)
-        t_dfa = measure(lambda n=nfa: nfa_to_dfa(n), repeats)
-        t_min = measure(lambda d=dfa: minimize_dfa(d), repeats)
-        t_fmt = measure(lambda m=min_dfa: format_att(m), repeats)
-
-        # End-to-end, cache cleared each call to force real work.
-        def e2e(r=regex):
-            clear_cache()
-            return regex2dfa(r)
-        t_e2e = measure(e2e, repeats)
-
+        converter = Regex2DFA(regex)
+        stats = conversion_stats(converter, repeats)
         rows.append({
             "name": name,
             "regex": regex,
-            "parse": t_parse,
-            "build_nfa": t_nfa,
-            "nfa_to_dfa": t_dfa,
-            "minimize": t_min,
-            "format": t_fmt,
-            "end_to_end": t_e2e,
-            "nfa_states": len(nfa.states),
-            "dfa_states": len(dfa.states),
-            "min_states": len(min_dfa.states),
+            "parse": measure(lambda r=regex: parse_regex(r), repeats),
+            "build_nfa": measure(lambda p=converter.postfix: build_nfa(p), repeats),
+            "nfa_to_dfa": measure(lambda n=converter.nfa: nfa_to_dfa(n), repeats),
+            "minimize": measure(lambda d=converter.dfa: minimize_dfa(d), repeats),
+            "format": measure(lambda d=converter.minimized_dfa: format_att(d), repeats),
+            **stats,
         })
     return rows
 
 
 def bench_cache(repeats: int) -> dict:
-    """Compare a cold (uncached) conversion against a warm cache hit."""
+    """Compare a cold conversion against a warm cache hit."""
     regex = "(a|b|c|d)+[0-9]*xyz"
-
-    def cold():
-        clear_cache()
-        return regex2dfa(regex)
-
-    clear_cache()
-    regex2dfa(regex)  # prime the cache
+    cold = measure_cold(regex, repeats)
+    # The last cold conversion left the result in the cache.
     warm = measure(lambda: regex2dfa(regex), repeats)
-    cold_t = measure(cold, repeats)
-    return {"cold": cold_t, "warm": warm,
-            "speedup": (cold_t / warm) if warm else float("inf")}
+    return {"cold": cold, "warm": warm, "speedup": cold / warm if warm else float("inf")}
 
 
-def bench_scaling(repeats: int) -> Dict[str, List[dict]]:
+def bench_scaling(repeats: int) -> dict[str, list[dict]]:
     """End-to-end timing across growing pattern families."""
-    results: Dict[str, List[dict]] = {}
-    for family, sizes in scaling_patterns().items():
-        rows = []
-        for label, regex in sizes.items():
-            postfix = parse_regex(regex)
-            nfa = build_nfa(postfix)
-            dfa = nfa_to_dfa(nfa)
-            min_dfa = minimize_dfa(dfa)
-
-            def e2e(r=regex):
-                clear_cache()
-                return regex2dfa(r)
-
-            rows.append({
-                "size": label,
-                "end_to_end": measure(e2e, repeats),
-                "nfa_states": len(nfa.states),
-                "dfa_states": len(dfa.states),
-                "min_states": len(min_dfa.states),
-            })
-        results[family] = rows
-    return results
+    return {
+        family: [
+            {"size": label, **conversion_stats(Regex2DFA(regex), repeats)}
+            for label, regex in sizes.items()
+        ]
+        for family, sizes in scaling_patterns().items()
+    }
 
 
 # --------------------------------------------------------------------------- #
 # Reporting
 # --------------------------------------------------------------------------- #
 
-def print_stages(rows: List[dict]) -> None:
+def print_stages(rows: list[dict]) -> None:
     print("\n=== Per-stage breakdown (best per-call time) ===\n")
     header = (f"{'pattern':<18} {'parse':>10} {'nfa':>10} {'subset':>10} "
               f"{'minimize':>10} {'format':>10} {'e2e':>10}  "
@@ -266,7 +249,7 @@ def print_cache(info: dict) -> None:
     print(f"  speedup:         {info['speedup']:.0f}x")
 
 
-def print_scaling(results: Dict[str, List[dict]]) -> None:
+def print_scaling(results: dict[str, list[dict]]) -> None:
     print("\n=== Scaling (end-to-end) ===")
     for family, rows in results.items():
         print(f"\n  {family}")
@@ -277,7 +260,7 @@ def print_scaling(results: Dict[str, List[dict]]) -> None:
                   f"{r['min_states']:>8}")
 
 
-def throughput(rows: List[dict]) -> None:
+def throughput(rows: list[dict]) -> None:
     print("\n=== Throughput ===\n")
     avg = sum(r["end_to_end"] for r in rows) / len(rows)
     print(f"  mean end-to-end conversion: {fmt_time(avg)}")
@@ -301,7 +284,7 @@ def main() -> int:
     repeats = 3 if args.quick else 7
 
     stage_rows = bench_stages(FEATURE_PATTERNS, repeats)
-    payload: Dict[str, object] = {"stages": stage_rows}
+    payload: dict[str, object] = {"stages": stage_rows}
 
     if not args.stages:
         payload["cache"] = bench_cache(repeats)
