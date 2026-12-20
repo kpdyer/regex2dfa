@@ -1,72 +1,51 @@
-"""
-Subset construction - converts NFA to DFA using the powerset method.
-"""
+"""Convert an NFA to a DFA by exploring reachable subsets in breadth-first order."""
 
 from collections import deque
-from typing import Dict, FrozenSet, Set
 
-from .nfa import NFA, EPSILON
 from .dfa import DFA
+from .nfa import EPSILON, NFA
 
 
 def nfa_to_dfa(nfa: NFA) -> DFA:
-    """
-    Convert an NFA to a DFA using subset construction.
-
-    Each DFA state represents a set of NFA states.
-    We use BFS to explore all reachable DFA states.
-    """
+    """Each DFA state represents an epsilon-closed set of NFA states."""
     dfa = DFA()
-    nfa_states = nfa.states
-    accept = nfa.accept
     closure = nfa.epsilon_closure
+    start = frozenset(closure({nfa.start}))
+    dfa.start = dfa.new_state(nfa.accept in start)
+    state_map = {start: dfa.start}
+    pending = deque([start])
 
-    # Map from frozen set of NFA states to DFA state id
-    state_map: Dict[FrozenSet[int], int] = {}
+    while pending:
+        current = pending.popleft()
+        source = state_map[current]
 
-    # Start with epsilon closure of NFA start state
-    start_set = frozenset(closure({nfa.start}))
-
-    start_id = dfa.new_state(accept in start_set)
-    dfa.start = start_id
-    state_map[start_set] = start_id
-
-    # BFS to explore all reachable DFA states
-    worklist: deque = deque((start_set,))
-
-    while worklist:
-        current_set = worklist.popleft()
-        current_id = state_map[current_set]
-
-        # Gather every non-epsilon transition out of the states in this set in a
-        # single pass, grouped by character. This visits only characters that
-        # actually occur, instead of scanning the whole alphabet per state.
-        moves: Dict[int, Set[int]] = {}
-        for state in current_set:
-            st = nfa_states.get(state)
+        # Union transitions by character without mutating the NFA's sets.
+        moves: dict[int, set[int]] = {}
+        for state in current:
+            st = nfa.states.get(state)
             if st is None:
                 continue
             for char, targets in st.transitions.items():
                 if char == EPSILON:
                     continue
-                group = moves.get(char)
-                if group is None:
-                    moves[char] = set(targets)
+                if char in moves:
+                    moves[char].update(targets)
                 else:
-                    group |= targets
+                    moves[char] = targets.copy()
 
-        for char, move_set in moves.items():
-            # Take epsilon closure of the move set to form the next DFA state.
-            next_set = frozenset(closure(move_set))
-
-            # Check if this DFA state already exists
-            next_id = state_map.get(next_set)
-            if next_id is None:
-                next_id = dfa.new_state(accept in next_set)
-                state_map[next_set] = next_id
-                worklist.append(next_set)
-
-            # Add transition
-            dfa.add_transition(current_id, char, next_id)
+        # Adjacent characters often share a destination (e.g. a byte range).
+        # Compute their closure once without sorting or retaining a second map.
+        previous = None
+        target = None
+        for char, targets in moves.items():
+            if target is None or targets != previous:
+                destination = frozenset(closure(targets))
+                target = state_map.get(destination)
+                if target is None:
+                    target = dfa.new_state(nfa.accept in destination)
+                    state_map[destination] = target
+                    pending.append(destination)
+                previous = targets
+            dfa.add_transition(source, char, target)
 
     return dfa
