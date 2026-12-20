@@ -31,7 +31,8 @@ final states appear on separate lines. State 0 is the start state. Input and
 output labels are identical integer character values (`97` is `a`). Byte-range
 characters use labels 0–255; other literal characters use their Unicode code
 points, without UTF-8 encoding. An empty pattern returns `"0"` (accepts only the
-empty string).
+empty string). A DFA that accepts no strings has one rejecting start state and
+produces empty text.
 
 ## Regex syntax
 
