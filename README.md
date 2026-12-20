@@ -47,9 +47,13 @@ empty string).
 | `\n`, `\r`, `\t`, `\0`, `\xFF` | Control characters and hex byte values |
 | `\.`, `\*`, `\$`, etc. | Escaped literals |
 
-DFAs describe whole strings. Unescaped `^` and `$` outside character classes are
+DFAs describe whole strings. An empty group `()` matches the empty string, so
+`a|()` and `a?` are equivalent. Unescaped `^` and `$` outside character classes are
 ignored. Negated classes are limited to bytes 0–255. Use Python raw strings for
 regex escapes, for example `regex2dfa(r"\d+\.")`.
+
+Hex escapes require exactly two ASCII hex digits. A malformed hex escape,
+trailing backslash or missing alternative (as in `(a|)`) raises `RegexError`.
 
 This is a small regex dialect: counted repetition (`{m,n}`), lookarounds,
 backreferences and lazy quantifiers are unsupported. Escapes are not expanded
