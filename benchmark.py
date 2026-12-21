@@ -115,10 +115,10 @@ def scaling_patterns() -> dict[str, dict[str, str]]:
     """
     families: dict[str, dict[str, str]] = {}
 
-    # Long alternation of distinct literals: stresses NFA build + subset states.
+    # Long alternations expose repeated traversal of epsilon paths at joins.
     families["alternation_N"] = {
         str(n): "(" + "|".join(f"w{i}" for i in range(n)) + ")"
-        for n in (5, 10, 25, 50, 100)
+        for n in (5, 10, 25, 50, 100, 200, 400)
     }
 
     # Long concatenation exercises direct construction of a minimal DFA.
