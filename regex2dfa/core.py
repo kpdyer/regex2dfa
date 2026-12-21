@@ -2,7 +2,7 @@
 
 from functools import cached_property, lru_cache
 
-from .parser import parse_regex, Token
+from .parser import parse_regex, Token, TokenType
 from .thompson import build_nfa
 from .subset import nfa_to_dfa
 from .hopcroft import minimize_dfa
@@ -19,7 +19,32 @@ def regex2dfa(regex: str) -> str:
         >>> regex2dfa("a")
         '0\\t1\\t97\\t97\\n1'
     """
-    return Regex2DFA(regex).to_att()
+    converter = Regex2DFA(regex)
+    chain = _literal_chain(converter.postfix)
+    return format_att(chain) if chain is not None else converter.to_att()
+
+
+def _literal_chain(postfix: list[Token]) -> DFA | None:
+    """Build a minimal DFA directly for concatenated literals and classes."""
+    literals: list[set[int]] = []
+    for token in postfix:
+        if token.type == TokenType.LITERAL:
+            literals.append(token.chars)
+        elif token.type not in (TokenType.CONCAT, TokenType.EPSILON):
+            return None
+
+    dfa = DFA()
+    source = dfa.new_state(is_accept=not literals)
+    # Check for empty classes only after ruling out patterns like a[]|b and []*.
+    if not all(literals):
+        return dfa
+
+    # Every position has a distinct remaining match length, so none can merge.
+    for position, chars in enumerate(literals, start=1):
+        target = dfa.new_state(is_accept=position == len(literals))
+        dfa.states[source].transitions = dict.fromkeys(chars, target)
+        source = target
+    return dfa
 
 
 def clear_cache() -> None:

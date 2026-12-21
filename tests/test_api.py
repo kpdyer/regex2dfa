@@ -76,3 +76,21 @@ class TestOOPInterface:
 def test_escaped_anchors(pattern, expected):
     assert regex2dfa(pattern) == expected
     assert Regex2DFA(pattern).to_att() == expected
+
+
+@pytest.mark.parametrize("pattern", [
+    "", "()()", "a[]b", r"^(ab)()[c-e]\d$", "λ[éaβ]", r".\C",
+])
+def test_literal_chains_skip_nfa_construction(pattern, monkeypatch):
+    expected = Regex2DFA(pattern).to_att()
+
+    def unexpected_nfa(postfix):
+        pytest.fail("Literal chains should build the DFA directly")
+
+    monkeypatch.setattr("regex2dfa.core.build_nfa", unexpected_nfa)
+    assert regex2dfa(pattern) == expected
+
+
+@pytest.mark.parametrize("pattern", ["a[]|bc", "[]*", "a[]?b", "a(b|c)d", "ab+c"])
+def test_nonliteral_patterns_use_full_pipeline(pattern):
+    assert regex2dfa(pattern) == Regex2DFA(pattern).to_att()

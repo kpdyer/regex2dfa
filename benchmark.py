@@ -121,7 +121,7 @@ def scaling_patterns() -> dict[str, dict[str, str]]:
         for n in (5, 10, 25, 50, 100)
     }
 
-    # Long concatenation: stresses NFA state count (2 states per literal).
+    # Long concatenation exercises direct construction of a minimal DFA.
     families["concat_N"] = {
         str(n): "a" * n for n in (10, 50, 100, 250, 500)
     }
@@ -137,8 +137,7 @@ def scaling_patterns() -> dict[str, dict[str, str]]:
         str(n): "(a|b)*" * n for n in (2, 4, 8, 16, 32)
     }
 
-    # Wide char classes chained: each '.' contributes 256 transitions, so this
-    # stresses large-alphabet subset construction hard.
+    # Each '.' contributes 256 transitions to the chain and its text output.
     families["dot_chain_N"] = {
         str(n): "." * n for n in (2, 4, 8, 16, 32)
     }
@@ -215,6 +214,8 @@ def bench_scaling(repeats: int) -> dict[str, list[dict]]:
 
 def print_stages(rows: list[dict]) -> None:
     print("\n=== Per-stage breakdown (best per-call time) ===\n")
+    print("Stage timings and state counts use the full pipeline. "
+          "End-to-end timings include shortcuts.\n")
     header = (f"{'pattern':<18} {'parse':>10} {'nfa':>10} {'subset':>10} "
               f"{'minimize':>10} {'format':>10} {'e2e':>10}  "
               f"{'N/D/M states':>14}")
@@ -231,7 +232,7 @@ def print_stages(rows: list[dict]) -> None:
               f"{fmt_time(r['end_to_end']):>10}  "
               f"{sizes:>14}")
 
-    # Aggregate share of end-to-end time spent per stage.
+    # Aggregate the individually timed stages of the full pipeline.
     stages = ["parse", "build_nfa", "nfa_to_dfa", "minimize", "format"]
     totals = {s: sum(r[s] for r in rows) for s in stages}
     grand = sum(totals.values())

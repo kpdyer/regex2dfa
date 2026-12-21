@@ -62,8 +62,9 @@ inside character classes; use `[0-9]` instead of `[\d]`.
 
 ## API
 
-`regex2dfa(pattern)` caches up to 1,024 results in memory. Use `cache_info()` for
-hit/miss statistics and `clear_cache()` to reset the cache.
+`regex2dfa(pattern)` builds the minimal DFA directly for sequences of literals
+and character classes. It caches up to 1,024 results in memory. Use
+`cache_info()` for hit/miss statistics and `clear_cache()` to reset the cache.
 
 `Regex2DFA` lazily exposes each conversion stage without using the shared cache:
 
