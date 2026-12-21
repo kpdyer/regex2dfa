@@ -11,6 +11,7 @@ class NFAFragment:
     """A fragment of an NFA with a start and accept state."""
     start: int
     accept: int
+    is_alternation: bool = False
 
 
 def build_nfa(postfix: list[Token]) -> NFA:
@@ -39,6 +40,12 @@ def build_nfa(postfix: list[Token]) -> NFA:
             if token.type == TokenType.CONCAT:
                 nfa.add_epsilon(left.accept, right.start)
                 stack.append(NFAFragment(left.start, right.accept))
+            elif left.is_alternation or right.is_alternation:
+                # Reuse the split and join so longer lists don't build epsilon chains.
+                group, branch = (left, right) if left.is_alternation else (right, left)
+                nfa.add_epsilon(group.start, branch.start)
+                nfa.add_epsilon(branch.accept, group.accept)
+                stack.append(group)
             else:
                 start = nfa.new_state()
                 accept = nfa.new_state()
@@ -46,7 +53,7 @@ def build_nfa(postfix: list[Token]) -> NFA:
                 nfa.add_epsilon(start, right.start)
                 nfa.add_epsilon(left.accept, accept)
                 nfa.add_epsilon(right.accept, accept)
-                stack.append(NFAFragment(start, accept))
+                stack.append(NFAFragment(start, accept, is_alternation=True))
 
         elif token.type in (TokenType.STAR, TokenType.PLUS, TokenType.QUESTION):
             if not stack:
