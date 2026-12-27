@@ -23,8 +23,7 @@ def build_nfa(postfix: list[Token]) -> NFA:
         if token.type == TokenType.LITERAL:
             start = nfa.new_state()
             accept = nfa.new_state()
-            for char in token.chars:
-                nfa.add_transition(start, char, accept)
+            nfa.states[start].transitions = {char: {accept} for char in token.chars}
             stack.append(NFAFragment(start, accept))
 
         elif token.type == TokenType.EPSILON:
