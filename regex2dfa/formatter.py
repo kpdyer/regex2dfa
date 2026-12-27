@@ -6,6 +6,21 @@ from typing import List
 from .dfa import DFA
 
 
+def _format_literal_chain(literals: list[set[int]]) -> str:
+    """Emit the minimal chain for concatenated literals and character classes."""
+    if not all(literals):
+        return ""  # An empty class makes the entire chain unmatchable.
+
+    # Each position has a distinct remaining length, so no states can merge.
+    lines = []
+    for source, chars in enumerate(literals):
+        prefix = f"{source}\t{source + 1}\t"
+        for char in sorted(chars):
+            lines.append(f"{prefix}{char}\t{char}")
+    lines.append(str(len(literals)))
+    return "\n".join(lines)
+
+
 def format_att(dfa: DFA) -> str:
     """
     Format a DFA in AT&T FST format.

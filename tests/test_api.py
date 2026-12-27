@@ -79,13 +79,13 @@ def test_escaped_anchors(pattern, expected):
 
 
 @pytest.mark.parametrize("pattern", [
-    "", "()()", "a[]b", r"^(ab)()[c-e]\d$", "λ[éaβ]", r".\C",
+    "", "()()", "a[]b", r"^(ab)()[c-e]\d$", "λ[éaβ]", r".\C", "123456789[za]x",
 ])
 def test_literal_chains_skip_nfa_construction(pattern, monkeypatch):
     expected = Regex2DFA(pattern).to_att()
 
     def unexpected_nfa(postfix):
-        pytest.fail("Literal chains should build the DFA directly")
+        pytest.fail("Literal chains should emit AT&T text directly")
 
     monkeypatch.setattr("regex2dfa.core.build_nfa", unexpected_nfa)
     assert regex2dfa(pattern) == expected
