@@ -23,7 +23,7 @@ def minimize_dfa(dfa: DFA) -> DFA:
         # The empty language still needs a rejecting start state.
         return result
 
-    # The first state reached in each block serves as its representative.
+    # The first state reached in each block represents that block.
     pending = deque([dfa.start])
     while pending:
         state = pending.popleft()
