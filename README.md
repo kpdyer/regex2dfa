@@ -3,8 +3,9 @@
 [![CI](https://github.com/kpdyer/regex2dfa/actions/workflows/ci.yml/badge.svg)](https://github.com/kpdyer/regex2dfa/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/regex2dfa.svg)](https://pypi.org/project/regex2dfa/)
 
-Convert regular expressions to minimized deterministic finite automata (DFAs) in
-AT&T FST text format. Pure Python, no runtime dependencies; requires Python 3.10+.
+regex2dfa converts regular expressions to minimized deterministic finite automata
+(DFAs) in AT&T FST text format. It runs on Python 3.10+ and uses only the
+standard library.
 
 ## Install and use
 
@@ -26,13 +27,15 @@ print(regex2dfa("(a|b)+"))
 1
 ```
 
-Transitions contain tab-separated `source destination input output` fields;
-final states appear on separate lines. State 0 is the start state. Input and
-output labels are identical integer character values (`97` is `a`). Byte-range
-characters use labels 0–255; other literal characters use their Unicode code
-points, without UTF-8 encoding. An empty pattern returns `"0"` (accepts only the
-empty string). A DFA that accepts no strings has one rejecting start state and
-produces empty text.
+State 0 is the start state. Each transition has four tab-separated fields
+(`source destination input output`). Each final state appears on its own line.
+The input and output labels are the same integer. In the first row, `97` means
+`a`. Byte values use labels 0–255. Other literals use their Unicode code points
+without UTF-8 encoding.
+
+An empty pattern returns `"0"` because it accepts only the empty string.
+A DFA that accepts no strings has one rejecting start state and produces
+empty text.
 
 ## Regex syntax
 
@@ -56,9 +59,9 @@ regex escapes, for example `regex2dfa(r"\d+\.")`.
 Hex escapes require exactly two ASCII hex digits. A malformed hex escape,
 trailing backslash or missing alternative (as in `(a|)`) raises `RegexError`.
 
-This is a small regex dialect: counted repetition (`{m,n}`), lookarounds,
-backreferences and lazy quantifiers are unsupported. Escapes are not expanded
-inside character classes; use `[0-9]` instead of `[\d]`.
+The parser doesn't support counted repetition (`{m,n}`), lookarounds,
+backreferences or lazy quantifiers. It doesn't expand escapes inside character
+classes, so use `[0-9]` instead of `[\d]`.
 
 ## API
 
@@ -66,7 +69,8 @@ inside character classes; use `[0-9]` instead of `[\d]`.
 character classes. It caches up to 1,024 results in memory. Use
 `cache_info()` for hit/miss statistics and `clear_cache()` to reset the cache.
 
-`Regex2DFA` lazily exposes each conversion stage without using the shared cache:
+`Regex2DFA` computes each stage when you first request it and keeps the result
+on the instance. It doesn't use the shared cache.
 
 ```python
 from regex2dfa import Regex2DFA
@@ -76,15 +80,15 @@ print(len(converter.nfa.states), len(converter.minimized_dfa.states))
 print(converter.to_att())  # str(converter) also returns AT&T text
 ```
 
-The stages are also available as functions:
+You can also call each stage directly.
 
-| Function | Result | `Regex2DFA` property |
+| Function | Result | On a `Regex2DFA` instance |
 | --- | --- | --- |
 | `parse_regex(pattern)` | Postfix tokens (shunting-yard parser) | `postfix` |
 | `build_nfa(postfix)` | NFA (Thompson's construction) | `nfa` |
 | `nfa_to_dfa(nfa)` | DFA (subset construction) | `dfa` |
 | `minimize_dfa(dfa)` | Minimal DFA (Hopcroft's algorithm) | `minimized_dfa` |
-| `format_att(dfa)` | AT&T text | — |
+| `format_att(dfa)` | AT&T text | `to_att()` for the minimized DFA |
 
 ## Development
 
@@ -96,8 +100,8 @@ python -m pytest
 python benchmark.py --quick
 ```
 
-The benchmark supports `--stages` for stage timings and `--json` for machine-readable
-output. Package versions come from `regex2dfa/__init__.py`; this README is also
-the PyPI description.
+Use `--stages` to time each stage or `--json` for machine-readable output.
+The package version comes from `regex2dfa/__init__.py`. PyPI uses this README
+as the package description.
 
 Licensed under [MIT](https://github.com/kpdyer/regex2dfa/blob/master/LICENSE).
