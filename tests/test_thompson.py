@@ -6,6 +6,16 @@ from regex2dfa import Regex2DFA
 from regex2dfa.nfa import EPSILON
 
 
+def test_character_class_targets_can_be_extended_independently():
+    nfa = Regex2DFA("[ab]").nfa
+    extra = nfa.new_state()
+    nfa.add_transition(nfa.start, ord("a"), extra)
+
+    transitions = nfa.states[nfa.start].transitions
+    assert transitions[ord("a")] == {nfa.accept, extra}
+    assert transitions[ord("b")] == {nfa.accept}
+
+
 @pytest.mark.parametrize("pattern", ["a|b|c|d", "a|(b|(c|d))"])
 def test_alternation_shares_one_split_and_join(pattern):
     nfa = Regex2DFA(pattern).nfa
