@@ -32,17 +32,19 @@ def format_att(dfa: DFA) -> str:
     Labels are integer character values (input and output are identical).
     """
     lines: List[str] = []
+    append = lines.append
     states = dfa.states
 
     # Emit transitions in sorted (state, char) order for deterministic output.
     for state_id in sorted(states):
         transitions = states[state_id].transitions
+        src_prefix = f"{state_id}\t"
         for char in sorted(transitions):
             target = transitions[char]
-            lines.append(f"{state_id}\t{target}\t{char}\t{char}")
+            append(f"{src_prefix}{target}\t{char}\t{char}")
 
     # Output final states
     for state_id in sorted(dfa.accept_states):
-        lines.append(str(state_id))
+        append(str(state_id))
 
     return '\n'.join(lines)
