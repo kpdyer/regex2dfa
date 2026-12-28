@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/kpdyer/regex2dfa/actions/workflows/ci.yml/badge.svg)](https://github.com/kpdyer/regex2dfa/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/regex2dfa.svg)](https://pypi.org/project/regex2dfa/)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 regex2dfa converts regular expressions to minimized deterministic finite automata
 (DFAs) in AT&T FST text format. It runs on Python 3.10+ and uses only the
@@ -104,4 +106,10 @@ Use `--stages` to time each stage or `--json` for machine-readable output.
 The package version comes from `regex2dfa/__init__.py`. PyPI uses this README
 as the package description.
 
-Licensed under [MIT](https://github.com/kpdyer/regex2dfa/blob/master/LICENSE).
+## Related projects
+
+- [libfte](https://github.com/kpdyer/libfte): format-transforming encryption library that uses `regex2dfa` to compile byte-regex formats.
+- [bijectioneer](https://github.com/kpdyer/bijectioneer): rank and unrank strings from regular expressions and unambiguous context-free grammars without lookup tables.
+- [fteproxy](https://github.com/kpdyer/fteproxy): programmable proxy built on `libfte` for format-transforming network traffic.
+
+Licensed under [MIT](https://github.com/kpdyer/regex2dfa/blob/master/LICENSE) · [Security policy](SECURITY.md).
