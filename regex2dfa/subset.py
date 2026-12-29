@@ -35,6 +35,7 @@ def nfa_to_dfa(nfa: NFA) -> DFA:
 
         # Adjacent characters often share a destination (e.g. a byte range).
         # Compute their closure once without sorting or retaining a second map.
+        source_transitions = dfa.states[source].transitions
         previous = None
         target = None
         for char, targets in moves.items():
@@ -46,6 +47,6 @@ def nfa_to_dfa(nfa: NFA) -> DFA:
                     state_map[destination] = target
                     pending.append(destination)
                 previous = targets
-            dfa.add_transition(source, char, target)
+            source_transitions[char] = target
 
     return dfa

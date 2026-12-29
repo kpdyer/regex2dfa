@@ -37,7 +37,7 @@ def minimize_dfa(dfa: DFA) -> DFA:
             if block not in ids:
                 ids[block] = result.new_state(target in dfa.accept_states)
                 pending.append(target)
-            result.add_transition(source, char, ids[block])
+            result.states[source].transitions[char] = ids[block]
 
     return result
 
