@@ -22,7 +22,6 @@ class TokenType(Enum):
 
 
 _QUANTIFIERS = {"*": TokenType.STAR, "+": TokenType.PLUS, "?": TokenType.QUESTION}
-_PRECEDENCE = {TokenType.ALTERNATION: 1, TokenType.CONCAT: 2}
 _ESCAPES = {
     "n": "\n",
     "r": "\r",
@@ -171,21 +170,33 @@ class RegexParser:
         """Convert balanced infix tokens to postfix using shunting-yard."""
         output: list[Token] = []
         ops: list[Token] = []
+        append_out = output.append
+        append_op = ops.append
+        pop_op = ops.pop
+        lparen = TokenType.LPAREN
+        rparen = TokenType.RPAREN
+        concat = TokenType.CONCAT
+        alternation = TokenType.ALTERNATION
 
         for token in infix:
-            if token.type == TokenType.LPAREN:
-                ops.append(token)
-            elif token.type == TokenType.RPAREN:
-                while ops[-1].type != TokenType.LPAREN:
-                    output.append(ops.pop())
-                ops.pop()
-            elif token.type in _PRECEDENCE:
-                while ops and _PRECEDENCE.get(ops[-1].type, 0) >= _PRECEDENCE[token.type]:
-                    output.append(ops.pop())
-                ops.append(token)
+            kind = token.type
+            if kind is lparen:
+                append_op(token)
+            elif kind is rparen:
+                while ops[-1].type is not lparen:
+                    append_out(pop_op())
+                pop_op()
+            elif kind is concat:
+                while ops and ops[-1].type is concat:
+                    append_out(pop_op())
+                append_op(token)
+            elif kind is alternation:
+                while ops and (ops[-1].type is concat or ops[-1].type is alternation):
+                    append_out(pop_op())
+                append_op(token)
             else:
                 # Operands and unary quantifiers are already in postfix order.
-                output.append(token)
+                append_out(token)
 
         output.extend(reversed(ops))
         return output

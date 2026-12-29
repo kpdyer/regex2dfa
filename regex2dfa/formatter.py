@@ -6,18 +6,25 @@ from typing import List
 from .dfa import DFA
 
 
+_LABELS: tuple[str, ...] = tuple(f"{i}\t{i}" for i in range(256))
+
+
 def _format_literal_chain(literals: list[set[int]]) -> str:
     """Emit the minimal chain for concatenated literals and character classes."""
     if not all(literals):
         return ""  # An empty class makes the entire chain unmatchable.
 
     # Each position has a distinct remaining length, so no states can merge.
-    lines = []
+    lines: list[str] = []
+    append = lines.append
+    labels = _LABELS
     for source, chars in enumerate(literals):
         prefix = f"{source}\t{source + 1}\t"
-        for char in sorted(chars):
-            lines.append(f"{prefix}{char}\t{char}")
-    lines.append(str(len(literals)))
+        ordered = (next(iter(chars)),) if len(chars) == 1 else sorted(chars)
+        for char in ordered:
+            label = labels[char] if 0 <= char < 256 else f"{char}\t{char}"
+            append(f"{prefix}{label}")
+    append(str(len(literals)))
     return "\n".join(lines)
 
 
@@ -34,14 +41,23 @@ def format_att(dfa: DFA) -> str:
     lines: List[str] = []
     append = lines.append
     states = dfa.states
+    labels = _LABELS
 
     # Emit transitions in sorted (state, char) order for deterministic output.
     for state_id in sorted(states):
         transitions = states[state_id].transitions
+        if not transitions:
+            continue
+        if len(transitions) == 1:
+            char, target = next(iter(transitions.items()))
+            label = labels[char] if 0 <= char < 256 else f"{char}\t{char}"
+            append(f"{state_id}\t{target}\t{label}")
+            continue
         src_prefix = f"{state_id}\t"
         for char in sorted(transitions):
             target = transitions[char]
-            append(f"{src_prefix}{target}\t{char}\t{char}")
+            label = labels[char] if 0 <= char < 256 else f"{char}\t{char}"
+            append(f"{src_prefix}{target}\t{label}")
 
     # Output final states
     for state_id in sorted(dfa.accept_states):
